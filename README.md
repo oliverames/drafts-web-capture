@@ -36,7 +36,7 @@ I wanted a way to write from any computer (especially Windows or Linux machines 
 
 Drafts features a "Mail Drop" integration, allowing you to send emails to a secret address to create drafts. However, writing emails is clunky. This app acts as an offline-capable Markdown editor that wraps the Mail Drop functionality. You type in a real editor, add tags, and when you hit "Create", the Worker emails the payload to your Mail Drop address.
 
-An endpoint that sends email is a relay if anyone can call it. The first version was open to the world with wildcard CORS and a caller-supplied recipient. This version closes that on two levels: nobody reaches the endpoint without the owner's passkey session, and even with one it only sends to Drafts Mail Drop addresses.
+An endpoint that sends email is a relay if anyone can call it, so the send endpoint requires the owner's passkey session and only sends to Drafts Mail Drop addresses.
 
 ## Quick Start
 
@@ -119,20 +119,13 @@ Drafts queue in local storage when the network is down. If `/api/send` answers `
 
 Sentry events carry only the error, its stack, and the request method and path. `worker/src/sentry.js` strips the request body, headers, cookies, query string, user, IP address and timezone before an event leaves the Worker, and tracing is off (`tracesSampleRate: 0`). The SDK needs the `nodejs_compat` compatibility flag. For a local check, put `SENTRY_DSN` and `SENTRY_ENVIRONMENT=development` in the gitignored `.dev.vars`; deployed events report `production`.
 
-Run wrangler from the repository root. The old `worker/` proxy and its separate `wrangler.toml` are gone.
+Run wrangler from the repository root.
 
-## Deploying and cutover
+## Deploying
 
-The Worker replaces both GitHub Pages and the old `drafts-ck-proxy` Worker. Do the steps in this order so the site is never open and the old address keeps working until the new one is verified:
+`npm run deploy` (`wrangler deploy`). The deploy fails if the `AUTH_BROKER` service binding cannot resolve.
 
-1. Confirm the `DraftsGateway` entrypoint is live in the `amesvt-auth` broker. The deploy fails if the service binding cannot resolve.
-2. `npx wrangler secret put RESEND_API_KEY` for `drafts-capture`. The existing key lives on `drafts-ck-proxy` and is copied over here. Wrangler offers to create the Worker when it does not exist yet; accept, and step 4 deploys the real code over it.
-3. Remove the DNS CNAME `drafts` to `oliverames.github.io` and disable GitHub Pages for this repository. The Worker's custom domain cannot attach while that record exists, and the `public/CNAME` file is gone because the Worker, not Pages, serves the domain.
-4. `npm run deploy` (`wrangler deploy`). This attaches the `drafts.amesvt.com` custom domain.
-5. Verify: `curl -I https://drafts.amesvt.com/` returns `303` to `/login`, `/signed-out` loads, signing in with the passkey lands on the editor, and sending a draft arrives in Drafts.
-6. Delete the old `drafts-ck-proxy` Worker (`npx wrangler delete --name drafts-ck-proxy`).
-
-The GitHub Pages deploy workflow was removed with this change, so merging does not redeploy Pages.
+To verify: `curl -I https://drafts.amesvt.com/` returns `303` to `/login`, `/signed-out` loads, signing in with the passkey lands on the editor, and a sent draft arrives in Drafts.
 
 ## Building / Development
 
