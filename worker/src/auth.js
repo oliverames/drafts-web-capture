@@ -1,8 +1,3 @@
-// Sign-in through the shared AmesVT passkey broker at login.amesvt.com, ported from the
-// Calendar Sync Worker (outlook-google-sync worker/src/auth.js) and the HVAC dashboard
-// (hvac-dispatch-engine src/web/auth.ts). One central passkey sign-in hands off to this
-// app silently. The broker's private DraftsGateway entrypoint fixes the audience and the
-// callback URL, so browser sign-in only works on drafts.amesvt.com.
 const enc = new TextEncoder();
 export const APP_ORIGIN = 'https://drafts.amesvt.com';
 export const BROKER_ORIGIN = 'https://login.amesvt.com';
@@ -13,8 +8,6 @@ export const APP_COOKIE = '__Host-drafts';
 const FLOW_COOKIE = '__Host-drafts-flow';
 const RETRY_COOKIE = '__Host-drafts-retry';
 const RETURN_COOKIE = '__Host-drafts-return';
-// The bookmarklet opens /?text=... (or url, title, sel, tags). Only these parameters
-// survive sign-in, always back onto /, so the return cookie cannot redirect elsewhere.
 const RETURN_PARAMS = ['text', 'tags', 'url', 'title', 'sel'];
 // Keeps the cookie under the 4096-byte browser limit with its name and attributes.
 const RETURN_MAX = 3800;
@@ -22,7 +15,6 @@ const RETURN_MS = 10 * 60 * 1000;
 const FLOW_MS = 5 * 60 * 1000;
 export const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const BROKER_TIMEOUT_MS = 4000;
-// Canonical base64url encoding of 32 random bytes (including its final pad bits).
 const TOKEN = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 export class AuthError extends Error { constructor(status) { super('Authentication unavailable'); this.status = status; } }
@@ -30,8 +22,6 @@ const cookie = (name, value, age) => `${name}=${value}; Path=/; Max-Age=${age}; 
 export const clearFlow = () => cookie(FLOW_COOKIE, '', 0);
 export const clearApp = () => cookie(APP_COOKIE, '', 0);
 const clearReturn = () => cookie(RETURN_COOKIE, '', 0);
-// Rebuilds a query from the bookmarklet parameters alone. URLSearchParams serializes to
-// characters that are all legal in a cookie value. Returns '' when nothing is kept.
 function bookmarkletQuery(search) {
   if (typeof search !== 'string' || search.length > RETURN_MAX * 2) return '';
   let input;
@@ -41,8 +31,6 @@ function bookmarkletQuery(search) {
   const query = kept.toString();
   return query.length <= RETURN_MAX ? query : '';
 }
-// Cookie that carries a signed-out bookmarklet visit through sign-in, or null. Text too
-// long to fit is not carried; the README notes the limit.
 export function rememberReturn(url) {
   const query = url.pathname === '/' ? bookmarkletQuery(url.search) : '';
   return query ? cookie(RETURN_COOKIE, query, RETURN_MS / 1000) : null;
@@ -59,7 +47,6 @@ function safeEqual(left, right) {
   let mismatch = 0; for (let index = 0; index < left.length; index++) mismatch |= left.charCodeAt(index) ^ right.charCodeAt(index);
   return mismatch === 0;
 }
-// Returns the cookie's value, or null when it is absent or sent more than once.
 export function readCookie(request, name) {
   const header = request.headers.get('Cookie') || '';
   if (header.length > 8192) return null;
@@ -110,7 +97,6 @@ async function brokerCall(env, name, ...args) {
   } catch { throw new AuthError(503); } finally { clearTimeout(timeout); }
 }
 
-// Returns the redirect target and cookies. The caller applies its own rate limit.
 export async function login(request, env, url) {
   if (request.method !== 'GET') throw new AuthError(405);
   if (url.search) throw new AuthError(400);
@@ -119,16 +105,10 @@ export async function login(request, env, url) {
   if (!transaction || !TOKEN.test(transaction.transactionId)) throw new AuthError(503);
   return { location: `${BROKER_ORIGIN}/?transaction=${transaction.transactionId}`, cookies: [cookie(FLOW_COOKIE, base64url(enc.encode(JSON.stringify(flow))), FLOW_MS / 1000)] };
 }
-// A handoff can outlive this browser's five-minute flow, for example after an emailed
-// setup link. Start one fresh sign-in instead of a dead end; the broker hands back
-// without another passkey prompt. A second failure within a minute shows the error.
 function restartSignIn(request) {
   if (readCookie(request, RETRY_COOKIE)) throw new AuthError(400);
   return { location: '/login', cookies: [clearFlow(), cookie(RETRY_COOKIE, '1', 60)] };
 }
-// The broker returns either by redirect (GET with code and state in the query, when the
-// central sign-in is already current) or by form post after a passkey prompt. Both are
-// bound to this browser's flow state and PKCE verifier, and the code is one-use.
 export async function callback(request, env, url) {
   let fields, code, state, flow;
   if (request.method === 'GET') {
@@ -158,14 +138,12 @@ export async function callback(request, env, url) {
   if (age < 1) throw new AuthError(503);
   return { location: returnLocation(request), cookies: [clearFlow(), clearReturn(), cookie(RETRY_COOKIE, '', 0), cookie(APP_COOKIE, result.appSessionToken, age)] };
 }
-// Signing out here ends the central sign-in too, as on the other AmesVT apps.
 export async function logout(request, env) {
   const session = readCookie(request, APP_COOKIE);
   if (!TOKEN.test(session)) return;
   const result = await brokerCall(env, 'logoutAppSession', session);
   if (!result || result.ok !== true) throw new AuthError(503);
 }
-// Every protected request rechecks the broker, so central revocation applies at once.
 export async function authenticated(request, env) {
   brokerMethod(env, 'validateAppSession');
   const session = readCookie(request, APP_COOKIE);

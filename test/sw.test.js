@@ -1,4 +1,3 @@
-// Runs public/sw.js in a vm with a fake Cache API to check what it will and will not cache.
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

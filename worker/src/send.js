@@ -1,18 +1,12 @@
-// POST /api/send: turns a draft into an email to the user's Drafts Mail Drop address.
-// The caller (index.js) has already checked the session and the Origin header.
 import { json } from './security.js';
 
 export const FROM = 'Capture <capture@drafts.amesvt.com>';
-// Mail Drop addresses live on these domains (the page accepts the same two). Anything
-// else is refused so the endpoint cannot relay mail to arbitrary recipients, even with a
-// valid session. Both domains belong to Drafts (Agile Tortoise).
 export const ALLOWED_DOMAINS = ['drafts.io', 'maildrop.getdrafts.com'];
 export const MAX_BODY = 10 * 1024 * 1024;       // whole JSON request, attachments included
 export const MAX_CONTENT = 500_000;              // draft text, in characters
 export const MAX_ATTACHMENTS = 10;
 const LOCAL_PART = /^[A-Za-z0-9._+-]{1,64}$/;
 
-// Only a bare address on the Mail Drop domain: no display name, no list, no whitespace.
 export function isMailDropAddress(value) {
   if (typeof value !== 'string' || value.length > 254) return false;
   const parts = value.split('@');
@@ -45,7 +39,6 @@ function coordinate(value, limit) {
   return typeof number === 'number' && Number.isFinite(number) && number !== 0 && Math.abs(number) <= limit ? number : null;
 }
 
-// Validates the request and returns the Resend payload. Throws BadRequest otherwise.
 export function buildEmail(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new BadRequest('The draft could not be read.');
   const { email, content, tags, flagged, latitude, longitude, attachments } = data;
@@ -73,7 +66,7 @@ export function buildEmail(data) {
     if (!Array.isArray(attachments) || attachments.length > MAX_ATTACHMENTS) throw new BadRequest('The attachments could not be read.');
     const files = attachments.flatMap(file => {
       if (!file || typeof file.filename !== 'string' || typeof file.content !== 'string' || !file.filename) throw new BadRequest('An attachment could not be read.');
-      if (file.content === '') return []; // an empty file has nothing to forward
+      if (file.content === '') return [];
       if (file.filename.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(file.filename) || !/^[A-Za-z0-9+/]+={0,2}$/.test(file.content)) throw new BadRequest('An attachment could not be read.');
       return [{ filename: file.filename, content: file.content }];
     });

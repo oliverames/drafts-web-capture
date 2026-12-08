@@ -81,7 +81,6 @@ describe('gating', () => {
     withBroker(env, 'validateAppSession', () => null);
     assert.equal((await send(env, '/', { session: true })).status, 303);
     assert.equal((await send(env, '/', { session: 'not-a-token' })).status, 303);
-    // A malformed token never reaches the broker.
     assert.equal(env.calls.broker.filter(([name]) => name === 'validateAppSession').length, 1);
   });
 });
@@ -161,7 +160,6 @@ describe('auth callback', () => {
     const redeem = env.calls.broker.find(([name]) => name === 'redeemHandoff');
     assert.deepEqual(Object.keys(redeem[1]).sort(), ['code', 'state', 'verifier']);
     assert.equal(redeem[1].state, state);
-    // The pkce challenge sent at /login is the SHA-256 of the verifier redeemed here.
     const { createHash } = await import('node:crypto');
     const challenge = env.calls.broker.find(([name]) => name === 'createTransaction')[1].pkceChallenge;
     assert.equal(createHash('sha256').update(redeem[1].verifier).digest('base64url'), challenge);
@@ -340,7 +338,6 @@ describe('POST /api/send', () => {
     }
     for (const email of [['a@drafts.io'], { a: 1 }, 7, null, true]) assert.equal((await post(makeEnv(), draft({ email }))).status, 400);
     assert.equal(calls.length, 0, 'Resend is never called for a bad recipient');
-    // Surrounding whitespace from the input box is trimmed, nothing else is.
     assert.equal((await post(makeEnv(), draft({ email: ' drafts-abc123@drafts.io ' }))).status, 200);
     assert.equal(JSON.parse(calls[0].init.body).to, 'drafts-abc123@drafts.io');
   });

@@ -1,6 +1,3 @@
-// CodeMirror 6 — markdown syntax highlighting for Drafts Web Capture
-// Replaces the plain textarea with a CM editor; keeps textarea hidden for form compat.
-
 import { EditorView, keymap, placeholder } from 'https://esm.sh/@codemirror/view@6';
 import { EditorState } from 'https://esm.sh/@codemirror/state@6';
 import { defaultKeymap, history, historyKeymap } from 'https://esm.sh/@codemirror/commands@6';
@@ -11,7 +8,6 @@ import { tags } from 'https://esm.sh/@lezer/highlight@1';
 const ta = document.getElementById('draft-content');
 if (!ta) throw new Error('editor: #draft-content not found');
 
-// ── Highlight style (light, Things-inspired) ────────────────
 const highlightStyle = HighlightStyle.define([
     { tag: tags.heading1, fontWeight: '700', fontSize: '1.3em', color: '#1c1c1e' },
     { tag: tags.heading2, fontWeight: '600', fontSize: '1.12em', color: '#1c1c1e' },
@@ -28,7 +24,6 @@ const highlightStyle = HighlightStyle.define([
     { tag: tags.comment,   color: '#aeaeb2' },
 ]);
 
-// ── Editor theme ────────────────────────────────────────────
 const editorTheme = EditorView.theme({
     '&': {
         background: 'transparent',
@@ -57,7 +52,6 @@ const editorTheme = EditorView.theme({
     '.cm-activeLineGutter': { display: 'none' },
 }, { dark: false });
 
-// ── Mount ───────────────────────────────────────────────────
 const container = document.createElement('div');
 container.id = 'cm-editor-root';
 ta.parentNode.insertBefore(container, ta);
@@ -89,9 +83,6 @@ const view = new EditorView({
     parent: container,
 });
 
-// ── Formatting helpers ──────────────────────────────────────
-
-// Wrap selection (or insert placeholder) with before/after characters
 function insertFormat(before, after, placeholder) {
     const { state } = view;
     const sel = state.selection.main;
@@ -108,7 +99,6 @@ function insertFormat(before, after, placeholder) {
     view.focus();
 }
 
-// Toggle line-level prefix (e.g. '> ', '- ', '# ') on every selected line
 function insertLineFormat(prefix) {
     const { state } = view;
     const sel = state.selection.main;
@@ -123,7 +113,6 @@ function insertLineFormat(prefix) {
     for (let n = fromLine.number; n <= toLine.number; n++) {
         const line = state.doc.line(n);
         if (alreadyAll) {
-            // Remove prefix (toggle off)
             changes.push({ from: line.from, to: line.from + prefix.length, insert: '' });
         } else if (!line.text.startsWith(prefix)) {
             changes.push({ from: line.from, to: line.from, insert: prefix });
@@ -133,7 +122,6 @@ function insertLineFormat(prefix) {
     view.focus();
 }
 
-// Cycle heading level on the current line (none → h1 → h2 → h3 → none)
 function cycleHeading() {
     const { state } = view;
     const line = state.doc.lineAt(state.selection.main.from);
@@ -143,14 +131,13 @@ function cycleHeading() {
     if (!m)         newPrefix = '# ';
     else if (m[1].length === 1) newPrefix = '## ';
     else if (m[1].length === 2) newPrefix = '### ';
-    else            newPrefix = '';   // strip heading
+    else            newPrefix = '';
 
     const stripped = m ? text.slice(m[0].length) : text;
     view.dispatch({ changes: { from: line.from, to: line.to, insert: newPrefix + stripped } });
     view.focus();
 }
 
-// Insert a markdown link — wrap selection or insert template
 function insertLinkFormat() {
     const { state } = view;
     const sel = state.selection.main;
@@ -166,7 +153,6 @@ function insertLinkFormat() {
     view.focus();
 }
 
-// ── Public API ──────────────────────────────────────────────
 window.__editor = {
     getValue:          () => view.state.doc.toString(),
     setValue:          (text) => {
@@ -182,8 +168,6 @@ window.__editor = {
     view,
 };
 
-// ── Selection toolbar ────────────────────────────────────────
-
 function updateSelectionToolbar() {
     const toolbar = document.getElementById('selection-toolbar');
     if (!toolbar) return;
@@ -194,13 +178,11 @@ function updateSelectionToolbar() {
         return;
     }
 
-    // Only show for markdown-family syntaxes
     const syntaxEl = document.getElementById('draft-syntax');
     const syntax = syntaxEl ? syntaxEl.value : 'Markdown';
     const isMarkdown = ['Markdown', 'MultiMarkdown', 'GitHub Markdown'].includes(syntax);
     if (!isMarkdown) { toolbar.classList.remove('visible'); return; }
 
-    // Position above the selection midpoint
     const fromCoords = view.coordsAtPos(sel.from);
     const toCoords   = view.coordsAtPos(sel.to);
     if (!fromCoords) return;
@@ -221,14 +203,13 @@ function updateSelectionToolbar() {
     toolbar.style.top  = top + 'px';
 }
 
-// Wire up selection toolbar buttons (mousedown prevents focus loss)
 document.addEventListener('DOMContentLoaded', () => {
     const toolbar = document.getElementById('selection-toolbar');
     if (!toolbar) return;
 
     toolbar.querySelectorAll('.sel-btn').forEach(btn => {
         btn.addEventListener('mousedown', e => {
-            e.preventDefault(); // keep CM selection active
+            e.preventDefault();
             const op     = btn.dataset.op;
             const before = btn.dataset.before || '';
             const after  = btn.dataset.after || '';
@@ -242,7 +223,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// Hide toolbar when clicking outside the editor or toolbar
 document.addEventListener('mousedown', e => {
     const toolbar = document.getElementById('selection-toolbar');
     if (!toolbar || !toolbar.classList.contains('visible')) return;

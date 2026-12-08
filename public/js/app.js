@@ -1,6 +1,4 @@
 document.addEventListener('DOMContentLoaded', function () {
-
-    // ── State ─────────────────────────────────────────────────
     let tabs        = [];
     let activeTabId = null;
     let tagList     = [];
@@ -9,14 +7,12 @@ document.addEventListener('DOMContentLoaded', function () {
     let attachedFiles = [];
     let clearAllConfirmTimer = null;
 
-    // ── DOM refs ──────────────────────────────────────────────
     const captureForm    = document.getElementById('capture-form');
     const alertContainer = document.getElementById('alert-container');
 
-    // ── Init ─────────────────────────────────────────────────
     loadPreferences();
     loadTabs();             // must follow loadPreferences (new tabs inherit preferred syntax)
-    checkAuth();            // show setup screen if no mail drop address configured
+    checkAuth();
     handleUrlParameters();
     loadDraftQueue();
     setupBeforeUnloadHandler();
@@ -25,19 +21,16 @@ document.addEventListener('DOMContentLoaded', function () {
     setupTabDragScroll();
     setupAttachments();
     setupFormatBar();
-    // After CM mounts (editor.js is a module, deferred) fit the editor height
     setTimeout(fitEditorToViewport, 250);
 
     if (captureForm) captureForm.addEventListener('submit', handleFormSubmit);
     document.getElementById('clear-btn')?.addEventListener('click', clearForm);
     document.getElementById('tab-new-btn')?.addEventListener('click', newTab);
 
-    // Auto-save current tab + refresh tab title as user types
     document.getElementById('draft-content')?.addEventListener('input', () => {
         clearTimeout(saveTimer);
         saveTimer = setTimeout(() => {
             saveCurrentTabContent();
-            // Update only the active tab's label — no need to rebuild all tabs
             const hasEmail  = !!localStorage.getItem('mailDropAddress');
             const activeEl  = document.querySelector('#tab-scroll .tab-item.active');
             const activeTab = tabs.find(t => t.id === activeTabId);
@@ -55,7 +48,6 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('draft-syntax')?.addEventListener('change', saveCurrentTabContent);
     document.getElementById('draft-flagged')?.addEventListener('change', saveCurrentTabContent);
 
-    // Request location immediately on checkbox check (triggers permission dialog, caches result)
     document.getElementById('draft-location')?.addEventListener('change', function () {
         if (this.checked && navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(
@@ -68,7 +60,6 @@ document.addEventListener('DOMContentLoaded', function () {
                         window.__cachedLocation = null;
                         showAlert('Location access denied.', 'warning');
                     } else {
-                        // POSITION_UNAVAILABLE or TIMEOUT — granted but no fix (common on desktop/localhost)
                         showAlert('Location permission granted but a fix couldn\u2019t be obtained. Will retry on send.', 'info');
                     }
                 },
@@ -116,8 +107,6 @@ document.addEventListener('DOMContentLoaded', function () {
         checkAuth();
     });
 
-    // ── Auth ──────────────────────────────────────────────────
-
     function checkAuth() {
         const email          = localStorage.getItem('mailDropAddress');
         const skip           = localStorage.getItem('skipCloudKit');
@@ -131,8 +120,6 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.classList.toggle('setup-mode', !hasAuth);
         if (hasAuth) setTimeout(fitEditorToViewport, 50);
     }
-
-    // ── Tabs ─────────────────────────────────────────────────
 
     function tabTitle(tab) {
         if (!tab.content.trim()) return 'New Draft';
@@ -221,7 +208,6 @@ document.addEventListener('DOMContentLoaded', function () {
             el.type = 'button';
             el.className = 'tab-item' + (tab.id === activeTabId ? ' active' : '');
 
-            // Fade indicator: content exists but no email set
             if (tab.content.trim() && !hasEmail) {
                 el.classList.add('local-only');
             }
@@ -273,7 +259,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const tab = tabs.find(t => t.id === id);
         if (!tab) return;
 
-        // Auto-send or queue content before closing
         if (tab.content.trim()) {
             const email = localStorage.getItem('mailDropAddress');
             const payload = {
@@ -307,8 +292,6 @@ document.addEventListener('DOMContentLoaded', function () {
         loadTabContent(activeTabId);
     }
 
-    // ── Tab drag-to-scroll ────────────────────────────────────
-
     function setupTabDragScroll() {
         const scrollEl = document.getElementById('tab-scroll');
         if (!scrollEl) return;
@@ -335,8 +318,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ── Tag chips ─────────────────────────────────────────────
-
     function setTagsFromString(str) {
         tagList = str
             ? str.split(',').map(t => t.trim().toLowerCase()).filter(Boolean)
@@ -354,7 +335,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const input = document.getElementById('tags-input');
         if (!area || !input) return;
         area.querySelectorAll('.tag-chip').forEach(el => el.remove());
-        // Fade-right affordance when chips present
         area.closest('.tags-field')?.classList.toggle('has-tags', tagList.length > 0);
         tagList.forEach((tag, i) => {
             const chip = document.createElement('span');
@@ -419,8 +399,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ── Editor toggle (Write / Preview) ──────────────────────
-
     function showWriteMode() {
         const ta     = document.getElementById('draft-content');
         const pre    = document.getElementById('preview-pane');
@@ -466,8 +444,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 em.textContent = 'Nothing to preview yet.';
                 previewEl.appendChild(em);
             } else if (isMarkdown && window.marked && window.DOMPurify) {
-                // marked passes raw HTML through, and draft text can come from a crafted
-                // ?text= link or a captured page selection, so the preview is sanitized.
                 const fragment = window.DOMPurify.sanitize(window.marked.parse(content), {
                     RETURN_DOM_FRAGMENT: true,
                 });
@@ -485,14 +461,11 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ── Format bar ────────────────────────────────────────────
-
     function setupFormatBar() {
         const syntaxSel = document.getElementById('draft-syntax');
         if (!syntaxSel) return;
         syntaxSel.addEventListener('change', () => renderFormatButtons(syntaxSel.value));
         renderFormatButtons(syntaxSel.value);
-        // Close any open more-menu when clicking elsewhere (registered once)
         document.addEventListener('click', () => {
             document.querySelector('.fmt-more-menu.open')?.classList.remove('open');
         });
@@ -536,7 +509,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const container = document.getElementById('fmt-btns');
         if (!container) return;
         while (container.firstChild) container.removeChild(container.firstChild);
-        // Remove any previously appended moreGroup (lives outside #fmt-btns)
         const fmtMid = container.parentElement;
         fmtMid.querySelectorAll('.fmt-more-group').forEach(el => el.remove());
 
@@ -567,14 +539,11 @@ document.addEventListener('DOMContentLoaded', function () {
         ];
 
         if (['Markdown', 'MultiMarkdown', 'GitHub Markdown'].includes(syntax)) {
-            // Only primary inline buttons always visible (mobile-safe)
             mdPrimary.forEach(cfg => container.appendChild(makeFormatBtn(cfg)));
 
             const moreItems = syntax === 'GitHub Markdown' ? [...mdMore, ...ghExtra] : mdMore;
-            // All secondary items: line buttons + extended, collapsed into More on mobile
             const allSecondary = [...mdLine, ...moreItems];
 
-            // Extended group: shown inline on large screens (hidden on mobile via CSS)
             const extGroup = document.createElement('div');
             extGroup.className = 'fmt-extended-group';
             extGroup.appendChild(sep());
@@ -583,7 +552,6 @@ document.addEventListener('DOMContentLoaded', function () {
             moreItems.forEach(cfg => extGroup.appendChild(makeFormatBtn(cfg)));
             container.appendChild(extGroup);
 
-            // More group: only shown on mobile via CSS
             const moreGroup = document.createElement('div');
             moreGroup.className = 'fmt-more-group';
 
@@ -647,8 +615,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     }
 
-    // ── Desktop editor height ─────────────────────────────────
-
     function fitEditorToViewport() {
         if (window.innerWidth < 900) {
             document.documentElement.style.removeProperty('--editor-min-h');
@@ -663,7 +629,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const cmRect     = cmRoot.getBoundingClientRect();
         const footerRect = footer.getBoundingClientRect();
-        // belowH is everything between editor bottom and footer bottom — constant regardless of editor height
         const belowH  = footerRect.bottom - cmRect.bottom;
         const newMinH = Math.max(200, Math.floor((window.innerHeight - cmRect.top - belowH) * 0.9));
         document.documentElement.style.setProperty('--editor-min-h', newMinH + 'px');
@@ -674,8 +639,6 @@ document.addEventListener('DOMContentLoaded', function () {
         clearTimeout(_fitTimer);
         _fitTimer = setTimeout(fitEditorToViewport, 80);
     });
-
-    // ── Attachments ───────────────────────────────────────────
 
     function setupAttachments() {
         const fileInput   = document.getElementById('draft-attachments');
@@ -709,14 +672,10 @@ document.addEventListener('DOMContentLoaded', function () {
         })));
     }
 
-    // ── Focus helper ─────────────────────────────────────────
-
     function focusEditor() {
         if (window.__editor) window.__editor.focus();
         else document.getElementById('draft-content')?.focus();
     }
-
-    // ── Form ─────────────────────────────────────────────────
 
     function clearForm() {
         document.getElementById('draft-content').value = '';
@@ -794,8 +753,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     hideLoading();
                     addToQueue(draftData);
                     if (isAuthError(err)) {
-                        // The draft now lives in the queue, so clear the editor to avoid a duplicate
-                        // after sign-in sends the user back here.
                         const tab = tabs.find(t => t.id === activeTabId);
                         if (tab) { tab.content = ''; tab.tags = ''; tab.flagged = false; }
                         saveTabs();
@@ -812,9 +769,6 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Sending goes through this site's own authenticated endpoint. A 401 (or a redirect to
-    // the sign-in page) means the session ended: the caller keeps the draft queued and
-    // requireSignIn() sends the user through /login. Offline failures are plain network errors.
     class AuthRequiredError extends Error {}
     const isAuthError = err => err instanceof AuthRequiredError;
     let signInPending = false;
@@ -843,8 +797,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setTimeout(() => { window.location.assign('/login'); }, 2500);
     }
 
-    // ── Bookmarklet redirect ──────────────────────────────────
-
     function handleBookmarkletRedirect() {
         const type = localStorage.getItem('captureRedirectType');
         const url  = localStorage.getItem('captureRedirectUrl');
@@ -857,8 +809,6 @@ document.addEventListener('DOMContentLoaded', function () {
             else if (type === 'url')   window.location.href = url;
         }, 1200);
     }
-
-    // ── Keyboard shortcuts ────────────────────────────────────
 
     document.addEventListener('keydown', e => {
         if (e.shiftKey && e.metaKey && e.key.toLowerCase() === 'n') {
@@ -882,8 +832,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (f) f.checked = !f.checked;
         }
     });
-
-    // ── UI helpers ────────────────────────────────────────────
 
     function showAlert(message, type) {
         const div = document.createElement('div');
@@ -918,8 +866,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (spn) spn.style.display = 'none';
     }
 
-    // ── Preferences ───────────────────────────────────────────
-
     function savePreferences() {
         localStorage.setItem('preferredSyntax', document.getElementById('draft-syntax').value);
         localStorage.setItem('useLocation',     document.getElementById('draft-location').checked);
@@ -936,8 +882,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (loc) loc.checked = true;
         }
     }
-
-    // ── URL parameters (bookmarklet) ──────────────────────────
 
     function handleUrlParameters() {
         const p = new URLSearchParams(window.location.search);
@@ -990,8 +934,6 @@ document.addEventListener('DOMContentLoaded', function () {
             localStorage.setItem('captureRedirectUrl',  url);
         }
     }
-
-    // ── Draft queue (offline / pre-auth buffer) ───────────────
 
     function loadDraftQueue() {
         try {
@@ -1215,7 +1157,6 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // ── Global exports ────────────────────────────────────────
     window.submitAllDrafts  = submitAllDrafts;
     window.discardAllDrafts = discardAllDrafts;
     window.clearAllTabs     = clearAllTabs;

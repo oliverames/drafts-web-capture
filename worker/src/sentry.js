@@ -1,9 +1,3 @@
-// Sentry error reporting. Inert until the SENTRY_DSN secret is set, so tests, forks and
-// local runs without .dev.vars send nothing. This Worker carries personal captured text,
-// so no event may hold anything a user submitted: no request body, headers, cookies,
-// query string, IP address or user, and no timezone from the request's cf data.
-
-// Keeps the method and the path of the request URL; drops everything else.
 export function beforeSend(event) {
   if (event.request) {
     let url;
