@@ -462,6 +462,7 @@ describe('sentry', () => {
     assert.equal(options.dataCollection.urlQueryParams, false);
     assert.equal(options.tracesSampleRate, 0);
     assert.equal(options.environment, 'production');
+    assert.equal(options.beforeBreadcrumb(), null);
   });
 
   test('beforeSend keeps only the request method and path', () => {
@@ -474,5 +475,30 @@ describe('sentry', () => {
     assert.equal(event.user, undefined);
     assert.deepEqual(event.contexts, { cloud_resource: { 'cloud.provider': 'cloudflare' } });
     assert.doesNotMatch(JSON.stringify(event), /SECRET|203\.0\.113|oliverames|__Host-drafts/);
+  });
+
+  test('beforeSend scrubs exception, message and transaction and strips extra and breadcrumbs', () => {
+    const token = 'T'.repeat(43);
+    const event = beforeSend({
+      transaction: `POST /api/send/${token}`,
+      message: `send failed for oliverames@gmail.com via https://drafts.amesvt.com/api/send?draft=SECRET ${token}`,
+      request: { method: 'POST', url: `https://drafts.amesvt.com/api/send/${token}?draft=SECRET`, data: '{"content":"TOP SECRET DRAFT"}', headers: { Cookie: '__Host-drafts=x' }, cookies: { '__Host-drafts': 'x' }, query_string: 'draft=SECRET' },
+      user: { ip_address: '203.0.113.9', email: 'oliverames@gmail.com' },
+      breadcrumbs: [{ category: 'console', message: 'TOP SECRET DRAFT breadcrumb' }],
+      extra: { draft: 'TOP SECRET DRAFT', email: 'oliverames@gmail.com' },
+      contexts: { culture: { timezone: 'America/New_York' }, cloud_resource: { 'cloud.provider': 'cloudflare' } },
+      exception: { values: [{ type: 'Error', value: `send failed for jane@example.com ${token} via https://drafts.amesvt.com/api/send?draft=SECRET`, stacktrace: { frames: [{ filename: '/Users/oliverames/x/send.js', abs_path: '/Users/oliverames/x/send.js' }] } }] },
+    });
+    assert.deepEqual(event.request, { method: 'POST', url: 'https://drafts.amesvt.com/api/send/[token]' });
+    assert.equal(event.transaction, 'POST /api/send/[token]');
+    assert.equal(event.message, 'send failed for [email] via https://drafts.amesvt.com/api/send [token]');
+    assert.equal(event.user, undefined);
+    assert.equal(event.breadcrumbs, undefined);
+    assert.equal(event.extra, undefined);
+    assert.deepEqual(event.contexts, { cloud_resource: { 'cloud.provider': 'cloudflare' } });
+    assert.equal(event.exception.values[0].value, 'send failed for [email] [token] via https://drafts.amesvt.com/api/send');
+    assert.equal(event.exception.values[0].stacktrace.frames[0].filename, 'send.js');
+    assert.equal(event.exception.values[0].stacktrace.frames[0].abs_path, 'send.js');
+    assert.doesNotMatch(JSON.stringify(event), /SECRET|TTTTTTTTTT|example\.com|203\.0\.113|oliverames|__Host-drafts/);
   });
 });
