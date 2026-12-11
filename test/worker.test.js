@@ -501,4 +501,61 @@ describe('sentry', () => {
     assert.equal(event.exception.values[0].stacktrace.frames[0].abs_path, 'send.js');
     assert.doesNotMatch(JSON.stringify(event), /SECRET|TTTTTTTTTT|example\.com|203\.0\.113|oliverames|__Host-drafts/);
   });
+
+  test('beforeSend allowlists tags, scrubs string tag values, and drops unsafe values', () => {
+    const allowed = beforeSend({
+      tags: {
+        'durable_object.retryable': true,
+        'durable_object.overloaded': false,
+        'durable_object.attempts': 3,
+        'durable_object.extra': 'nope',
+        draft: 'TOP SECRET DRAFT',
+      },
+    });
+    assert.deepEqual(allowed.tags, {
+      'durable_object.retryable': true,
+      'durable_object.overloaded': false,
+      'durable_object.attempts': 3,
+    });
+    assert.deepEqual(
+      beforeSend({ tags: { 'durable_object.attempts': `attempt jane@example.com ${'T'.repeat(43)}` } }).tags,
+      { 'durable_object.attempts': 'attempt [email] [token]' },
+    );
+    assert.deepEqual(
+      beforeSend({ tags: { 'durable_object.retryable': 'true', 'durable_object.overloaded': { secret: 'SECRET' }, 'durable_object.attempts': ['SECRET'] } }).tags,
+      { 'durable_object.retryable': 'true' },
+    );
+    assert.deepEqual(
+      beforeSend({ tags: { 'durable_object.retryable': 'word '.repeat(20), 'durable_object.overloaded': '', 'durable_object.attempts': Number.POSITIVE_INFINITY } }).tags,
+      {},
+    );
+  });
+
+  test('beforeSend replaces quoted values and truncates scrubbed text to 200 characters', () => {
+    const event = beforeSend({
+      message: `draft "TOP SECRET DRAFT" for jane@example.com ${'T'.repeat(43)} ${'word '.repeat(60)}`,
+      exception: { values: [
+        { type: 'Error', value: 'bad input "secret draft title" and \'private note\'' },
+        { type: 'Error', value: 'word '.repeat(60) },
+      ] },
+    });
+    assert.equal(event.message.length, 200);
+    assert.ok(event.message.startsWith('draft [value] for [email] [token] '));
+    assert.equal(event.exception.values[0].value, 'bad input [value] and [value]');
+    assert.equal(event.exception.values[1].value.length, 200);
+    assert.doesNotMatch(JSON.stringify(event), /TOP SECRET|secret draft|private note|example\.com|TTTTTTTTTT/);
+  });
+
+  test('beforeSend replaces unsafe exception types and keeps safe names', () => {
+    const event = beforeSend({
+      exception: { values: [
+        { type: 'Error SECRET happened', value: 'failed' },
+        { type: 'TypeError', value: 'failed' },
+        { type: 'drafts.SendError', value: 'failed' },
+        { value: 'failed' },
+      ] },
+    });
+    assert.deepEqual(event.exception.values.map(value => value.type), ['Error', 'TypeError', 'drafts.SendError', 'Error']);
+    assert.doesNotMatch(JSON.stringify(event), /SECRET happened/);
+  });
 });
